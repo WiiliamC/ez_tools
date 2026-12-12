@@ -3,11 +3,12 @@ set -euo pipefail
 
 if [[ ${1:-} == '-h' || ${1:-} == '--help' ]]; then
     echo "Usage: $0 [PORT] [CHATGPT_ARGS...]"
-    echo "Launch chatgpt with an HTTP proxy on localhost (default port: 7890)."
+    echo "Run clashon and launch chatgpt in the background (default: Clash HTTP port or 7890)."
     exit 0
 fi
 
-port=${1:-7890}
+requested_port=${1:-}
+port=${requested_port:-7890}
 if (( $# > 0 )); then
     shift
 fi
@@ -22,4 +23,25 @@ if (( port < 1 || port > 65535 )); then
     exit 1
 fi
 
-exec chatgpt "--proxy-server=http://127.0.0.1:$port" "$@"
+if ! command -v chatgpt >/dev/null 2>&1; then
+    echo "Error: chatgpt command not found." >&2
+    exit 1
+fi
+
+start_clash_proxy() {
+    # Keep clashctl's non-strict shell settings local to this function.
+    local -
+    set +eu +o pipefail
+    # shellcheck disable=SC1091
+    source "$HOME/clashctl/scripts/cmd/clashctl.sh" || return 1
+    unset http_proxy HTTP_PROXY https_proxy HTTPS_PROXY
+    clashon
+}
+
+start_clash_proxy
+if [[ -z $requested_port && ${http_proxy:-} =~ :([0-9]{1,5})/?$ ]]; then
+    port=${BASH_REMATCH[1]}
+fi
+
+nohup chatgpt "--proxy-server=http://127.0.0.1:$port" "$@" </dev/null >/dev/null 2>&1 &
+echo "Started chatgpt in the background (PID: $!)."

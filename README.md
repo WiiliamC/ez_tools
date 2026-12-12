@@ -2,6 +2,16 @@
 
 A collection of utility tools for Linux systems.
 
+## apt_upgrade_proxy.sh
+
+以普通用户运行 `./apt_upgrade_proxy.sh`。脚本加载
+`$HOME/clashctl/scripts/cmd/clashctl.sh` 并执行 `clashon`，通过代理运行
+`sudo apt update`。索引更新成功后显示模拟升级计划，只有输入小写 `y`
+才下载并安装软件。回车或其他输入取消升级，Clash 继续运行。
+更新前脚本会检查 APT 的 HTTP/HTTPS 代理配置。若全局或按主机设置的代理
+与 Clash 不同（含 `DIRECT`）、启用了自动代理检测或无法读取配置，
+脚本会停止。脚本不修改 APT 配置，也不会改变当前终端的代理环境变量。
+
 ## install_clash_server.sh
 
 在 **Ubuntu 24.04 云服务器**上安装 Shadowsocks 服务，生成 PC / 手机可用的
@@ -118,11 +128,14 @@ PATH=/usr/bin:/bin bash tests/install_clash_server_test.sh
 
 ## chatgpt_proxy.sh
 
-Launch `chatgpt` with an HTTP proxy on localhost. The optional first argument
-sets the port (default: `7890`); remaining arguments are passed to `chatgpt`.
+Load `$HOME/clashctl/scripts/cmd/clashctl.sh`, run `clashon`, and launch
+`chatgpt` in the background using Clash's local HTTP port (fallback `7890`).
+Clash stays running. The optional first argument overrides the port. Remaining arguments are passed to
+`chatgpt`. The script prints the process ID and returns immediately. Closing the
+terminal does not stop the process; its output is discarded.
 
 ```bash
-./chatgpt_proxy.sh              # Default port 7890
+./chatgpt_proxy.sh              # Use the Clash HTTP port
 ./chatgpt_proxy.sh 8080         # Custom port
 ./chatgpt_proxy.sh 8080 --help  # Pass an argument to chatgpt
 ```
