@@ -2,6 +2,73 @@
 
 A collection of utility tools for Linux systems.
 
+## install_android_sdk.sh
+
+为 **Ubuntu 24.04 x86_64** 准备 Android 命令行开发环境。
+脚本只安装开发工具，不下载第三方 SDK、示例或项目，也不修改或构建业务代码。
+以普通用户在本工具仓库目录运行，仅安装 APT 依赖时会调用 `sudo`：
+
+```bash
+./install_android_sdk.sh
+# 阅读并同意 Android SDK 许可后，也可选择自动接受：
+# ./install_android_sdk.sh --accept-licenses
+source "$HOME/Android/dev/env.sh"
+```
+
+默认安装到 `$HOME/Android/dev`，可用 `--prefix /opt/example/android-dev`
+指定当前用户可写的独立目录（必须在 Git 仓库外）。需要系统已提供 Bash、Git、
+`flock`、`realpath` 和 sudo；APT 源需包含 Ubuntu `universe`。
+
+系统依赖已安装时，可用 `--skip-system-packages` 跳过 APT；脚本会逐项检查依赖，缺失时退出。
+
+安装内容：OpenJDK 11 和 17、Android Command-line Tools 12.0、API 33、
+Build Tools 30.0.3、最新稳定版 Platform Tools / ADB、Gradle 7.4。
+这组固定版本用于兼容较旧的 Android 项目，并非最新 Android 工具链。
+环境文件默认使用 Java 11，SDK Manager 启动脚本独立使用 Java 17。
+项目需要其他版本时，按项目要求选择 JDK，并通过 `sdkmanager` 补充平台和构建工具；
+项目已有完整 Gradle Wrapper 时优先使用项目的 `./gradlew`。
+Android Studio、模拟器和 NDK 不在安装范围内。
+
+工具 ZIP 使用 Google HTTPS 元数据中的校验值验证，Gradle ZIP 从华为云镜像下载，使用 Gradle 官方站点的 SHA-256 验证。
+安装最后检查 Java/Gradle、ADB、SDK Manager 是否能启动，以及平台和构建工具文件
+是否存在；不执行任何项目构建。可重复运行，复用已安装的工具。
+脚本不修改 `.bashrc`；每个开发终端需先 source 环境文件。
+不要手动移动安装目录，否则路径配置需要重新生成。
+
+```bash
+source "$HOME/Android/dev/env.sh"
+java -version
+gradle --version
+sdkmanager --list_installed
+adb devices
+```
+
+若使用已有 Android Studio，将 SDK 路径指向 `$HOME/Android/dev/sdk`，
+并根据项目要求选择 Gradle JDK。手机需开启 USB 调试并确认授权；Ubuntu 的
+USB 规则由 `android-sdk-platform-tools-common` 提供。遇到设备权限问题时，
+检查 `plugdev` 组并重新登录、插拔设备。
+
+下载缓存保存在安装目录的 `downloads/`，未完成文件以 `.part` 结尾。
+中断后用相同 `--prefix` 重跑可续传，下载完成且校验通过的安装包会复用。
+已取消单次下载 30 分钟总时限；连接超时或连续 120 秒低于 1 KB/s 会触发重试，
+最多尝试三次后退出并保留部分文件。校验失败会删除损坏安装包，下次重新下载。
+这些缓存/续传规则适用于脚本用 curl 下载的文件；SDK 组件由 SDK Manager 自行管理。
+
+网络需能访问 Google、华为云和 Gradle 官方校验文件地址。
+Google 命令行工具下载沿用 curl 的 `HTTPS_PROXY` 配置；SDK Manager 通过
+`--sdk-proxy HOST PORT` 单独指定 HTTP 代理，例如（端口需替换为实际代理端口）：
+
+```bash
+HTTPS_PROXY=http://127.0.0.1:8080 ./install_android_sdk.sh --sdk-proxy 127.0.0.1 8080
+```
+
+SDK Manager 代理会写入生成的启动脚本，后续运行 `sdkmanager` 时继续生效；
+不带 `--sdk-proxy` 重跑安装脚本会清除该启动脚本中的代理参数。
+这不会配置项目 Gradle 的 Maven 下载代理。不要将代理凭据、本地配置或构建日志提交 Git。
+SDK 管理用法参考 [Android 官方文档](https://developer.android.com/tools/sdkmanager)。
+
+离线检查（不安装软件、不联网）：`bash tests/install_android_sdk_test.sh`。
+
 ## apt_upgrade_proxy.sh
 
 以普通用户运行 `./apt_upgrade_proxy.sh`。脚本加载

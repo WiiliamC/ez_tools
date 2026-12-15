@@ -43,5 +43,18 @@ if [[ -z $requested_port && ${http_proxy:-} =~ :([0-9]{1,5})/?$ ]]; then
     port=${BASH_REMATCH[1]}
 fi
 
+if [[ ${XDG_SESSION_TYPE:-} == wayland || ( -z ${XDG_SESSION_TYPE:-} && -n ${WAYLAND_DISPLAY:-} ) ]]; then
+    use_wayland=true
+    for arg in "$@"; do
+        case $arg in
+            --ozone-platform|--ozone-platform=*) use_wayland=false; break ;;
+            --) break ;;
+        esac
+    done
+    if $use_wayland; then
+        set -- --ozone-platform=wayland "$@"
+    fi
+fi
+
 nohup chatgpt "--proxy-server=http://127.0.0.1:$port" "$@" </dev/null >/dev/null 2>&1 &
 echo "Started chatgpt in the background (PID: $!)."
