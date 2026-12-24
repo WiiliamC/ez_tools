@@ -20,6 +20,9 @@ Voxtype 1.4.0 的 x86-64 Vulkan 后端还要求 CPU 支持 AVX2。
 **直接运行会应用配置并重启用户服务，即使 Voxtype 已是最新版。** `check` 和 `status` 只读。
 
 - 补装 Wayland 剪贴板依赖 `wl-clipboard`，只在需要时下载安装或升级 Voxtype，不降级。
+- 依次测试系统和 `~/.local/bin` 下的 OpenCC，均不可用时通过 APT 安装 `opencc`。
+  将现有听写后处理命令替换为 OpenCC（`t2s.json`），写入剪贴板前将繁体转为简体。
+  转换失败或超过 3 秒时，Voxtype 会输出原文。
 - 从 Hugging Face 下载并校验 `ggml-large-v3-turbo.bin`（约 1.62 GB），存放在
   `${XDG_DATA_HOME:-$HOME/.local/share}/voxtype/models/`，校验通过的已有模型直接复用。
 - 更新 `${XDG_CONFIG_HOME:-$HOME/.config}/voxtype/config.toml`，有变化时先在同目录备份原文件。

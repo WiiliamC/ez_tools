@@ -4,7 +4,7 @@ set -euo pipefail
 usage() {
   cat <<'HELP'
 用法：./install_voxtype.sh [check|status] [--proxy URL | --no-proxy]
-直接运行会安装或升级 Voxtype，配置中文 Whisper、Vulkan、剪贴板及用户服务。
+直接运行会安装或升级 Voxtype，配置中文 Whisper、OpenCC 繁转简、Vulkan、剪贴板及用户服务。
 即使已是最新版也会应用配置。请以桌面用户运行。
   check             只查询本机和上游版本
   status            只查询本机 Debian 包版本
@@ -64,6 +64,14 @@ if [[ -n $proxy ]]; then
   apt_args+=(-o "Acquire::http::Proxy=$proxy" -o "Acquire::https::Proxy=$proxy")
 fi
 
+opencc_bin=/usr/bin/opencc
+opencc_works() {
+  local converted
+  [[ -x $1 ]] || return 1
+  converted=$(printf '語音輸入 GPU' | "$1" -c t2s.json) || return 1
+  [[ $converted == '语音输入 GPU' ]]
+}
+
 if [[ -z $action ]]; then
   (( EUID != 0 )) || die "请以桌面用户运行，系统安装步骤会调用 sudo"
   python3 -c 'import tomllib' 2>/dev/null || die "配置 Voxtype 需要 Python 3.11+"
@@ -71,6 +79,15 @@ if [[ -z $action ]]; then
   if [[ $(dpkg-query -W -f='${db:Status-Status}' wl-clipboard 2>/dev/null) != installed ]]; then
     echo "正在安装 Wayland 剪贴板依赖 wl-clipboard"
     sudo apt-get "${apt_args[@]}" install -y wl-clipboard
+  fi
+  if ! opencc_works "$opencc_bin"; then
+    if opencc_works "$HOME/.local/bin/opencc"; then
+      opencc_bin="$HOME/.local/bin/opencc"
+    else
+      echo "正在安装繁转简工具 opencc"
+      sudo apt-get "${apt_args[@]}" install -y opencc
+      opencc_works "$opencc_bin" || die "OpenCC 繁转简测试失败，请检查 t2s.json 和词库"
+    fi
   fi
 fi
 
@@ -174,8 +191,8 @@ if systemctl --user is-active --quiet voxtype.service; then
 fi
 
 config=${XDG_CONFIG_HOME:-$HOME/.config}/voxtype/config.toml
-python3 - "$config" <<'PY'
-import json, os, sys, tempfile, tomllib
+python3 - "$config" "$opencc_bin" <<'PY'
+import json, os, shlex, sys, tempfile, tomllib
 from pathlib import Path
 
 path = Path(sys.argv[1])
@@ -197,6 +214,10 @@ settings = {
         "initial_prompt": "简体中文，English，Python，GitHub，GPU，API，Voxtype。",
     },
     "output": {"mode": "clipboard", "fallback_to_clipboard": True, "auto_submit": False},
+    "output.post_process": {
+        "backend": "command", "command": shlex.join([sys.argv[2], "-c", "t2s.json"]),
+        "timeout_ms": 3000, "edit_list": False,
+    },
     "text": {"smart_auto_submit": False},
 }
 if "dictation" in expected:

@@ -70,7 +70,11 @@ esac
 MOCK
 cat > "$fixture/apt-get" <<'MOCK'
 #!/bin/bash
-[[ ${!#} == wl-clipboard || -f ${!#} ]] || exit 1
+if [[ ${!#} == opencc ]]; then
+  cp "$fixture/opencc" "$fixture/bin/opencc" || exit 1
+else
+  [[ ${!#} == wl-clipboard || -f ${!#} ]] || exit 1
+fi
 echo "$*" >> "$fixture/installs"
 MOCK
 cat > "$fixture/sudo" <<'MOCK'
@@ -108,13 +112,32 @@ chmod +x "$fixture/sleep"
 chmod +x "$fixture"/{systemctl,voxtype,xdg-user-dir,dpkg,dpkg-query,curl,apt-get,sudo}
 export PATH="$fixture:$PATH"
 export HOME="$fixture/home" version='' NO_PROXY='*' HTTPS_PROXY=http://proxy.example.org:8080
+mkdir -p "$HOME/.local/bin"
+cat > "$fixture/opencc" <<'MOCK'
+#!/bin/bash
+[[ $* == '-c t2s.json' ]] || exit 1
+sed 's/語音輸入/语音输入/g'
+MOCK
+chmod +x "$fixture/opencc"
+cp "$fixture/opencc" "$HOME/.local/bin/opencc"
 export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
 config="$XDG_CONFIG_HOME/voxtype/config.toml"
+assert_post_process() {
+  python3 - "$config" "$1" <<'CHECK'
+import shlex, sys, tomllib
+with open(sys.argv[1], "rb") as f:
+    post = tomllib.load(f)["output"]["post_process"]
+assert shlex.split(post.pop("command")) == [sys.argv[2], "-c", "t2s.json"]
+assert post == {"backend": "command", "timeout_ms": 3000, "edit_list": False}
+CHECK
+}
 printf test > "$fixture/model"
 model_sha=$(sha256sum "$fixture/model")
 script="$fixture/install_voxtype.sh"
 sed -e "s/^model_sha=.*/model_sha=${model_sha%% *}/" -e 's/^model_size=.*/model_size=4/' \
+    -e 's|^opencc_bin=/usr/bin/opencc$|opencc_bin="$fixture/bin/opencc"|' \
     -e 's|^voxtype_bin=/usr/bin/voxtype$|voxtype_bin="$fixture/bin/voxtype"|' install_voxtype.sh > "$script"
+grep -Fxq 'opencc_bin="$fixture/bin/opencc"' "$script"
 grep -Fxq 'voxtype_bin="$fixture/bin/voxtype"' "$script"
 chmod +x "$script"
 name=voxtype_2.0.0-1_amd64.deb
@@ -132,6 +155,7 @@ grep -Fq 'enable voxtype.service' "$fixture/services"
 grep -Fq 'restart voxtype.service' "$fixture/services"
 grep -q 'key = "LEFTSHIFT"' "$config"
 grep -Fxq 'smart_auto_submit = false' "$config"
+assert_post_process "$HOME/.local/bin/opencc"
 cp "$config" "$fixture/defaults"
 "$script" --no-proxy
 [[ $(grep -c 'releases/download/' "$fixture/downloads") == 2 ]]
@@ -153,11 +177,18 @@ streaming = true
 initial_prompt = "example"
 [output]
 mode = "type"
+[output.post_process]
+backend = "ollama"
+command = "old-command"
+edit_list = true
+timeout_ms = 9000
 [text]
 smart_auto_submit = true
 spoken_punctuation = true
 TOML
 cp "$config" "$fixture/original"
+# 用户级 OpenCC 输出正确但退出失败时，仍应安装并使用系统版本。
+echo 'exit 1' >> "$HOME/.local/bin/opencc"
 cp "$fixture/services" "$fixture/before"
 missing_clipboard=1 "$script" status
 missing_clipboard=1 "$script" check
@@ -166,8 +197,10 @@ cmp "$fixture/original" "$config"
 [[ $(wc -l < "$fixture/installs") == 2 ]]
 missing_clipboard=1 version=2.0.0-1 "$script" --proxy "$HTTPS_PROXY"
 grep -Fq "Acquire::https::Proxy=$HTTPS_PROXY install -y wl-clipboard" "$fixture/installs"
+grep -Fq "Acquire::https::Proxy=$HTTPS_PROXY install -y opencc" "$fixture/installs"
 cmp "$fixture/original" "$config".bak-*
 grep -q '^# keep me' "$config"
+assert_post_process "$fixture/bin/opencc"
 python3 - "$config" <<'CHECK'
 import tomllib, sys
 with open(sys.argv[1],"rb") as f:
@@ -197,7 +230,7 @@ if grep -q -- '--progress-bar .*releases/latest' "$fixture/downloads"; then exit
 rm "$deb"
 printf x | dd of="$fixture/test.deb" conv=notrunc status=none
 if "$script"; then exit 1; fi
-[[ $(wc -l < "$fixture/installs") == 4 && ! -e $deb.part && ! -e $deb ]]
+[[ $(wc -l < "$fixture/installs") == 5 && ! -e $deb.part && ! -e $deb ]]
 cp "$fixture/services" "$fixture/before"
 if version=2.0.0-1 status=recording "$script"; then exit 1; fi
 if tail -n +$(( $(wc -l < "$fixture/before") + 1 )) "$fixture/services" | grep -q restart; then exit 1; fi
