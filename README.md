@@ -4,8 +4,10 @@ A collection of utility tools for Linux systems.
 
 ## install_voxtype.sh
 
-在 Debian/Ubuntu 上安装或更新 [Voxtype](https://github.com/peteonrails/voxtype/releases/latest)。
-需要 Bash、curl、Python 3.8+ 和 APT，且官方最新稳定版须提供本机架构的 `.deb` 包。
+在 Debian/Ubuntu 桌面上安装或更新 [Voxtype](https://github.com/peteonrails/voxtype/releases/latest)，并配置本地中文听写。
+需要 Bash、curl、Python 3.11+、APT、systemd 用户会话及支持 Vulkan 的 GPU 和驱动。
+Voxtype 1.4.0 的 x86-64 Vulkan 后端还要求 CPU 支持 AVX2。
+官方最新稳定版须提供本机架构的 `.deb` 包。请以桌面用户运行，脚本在安装系统包和切换系统后端时调用 sudo。
 
 ```bash
 ./install_voxtype.sh                              # 沿用 curl 代理环境变量和 APT 自身设置
@@ -15,15 +17,27 @@ A collection of utility tools for Linux systems.
 ./install_voxtype.sh status                       # 只查本机 Debian 包
 ```
 
-直接运行脚本会先检查并自动补装 Wayland 剪贴板依赖 `wl-clipboard`，再安装或更新 Voxtype。
-即使 Voxtype 已是相同或更高版本，也会检查依赖并跳过主程序下载。`check` 和 `status` 不安装软件。
-请用普通用户运行。安装包默认保存在系统下载目录（`xdg-user-dir DOWNLOAD`，不可用时使用 `~/Downloads`）。
+**直接运行会应用配置并重启用户服务，即使 Voxtype 已是最新版。** `check` 和 `status` 只读。
+
+- 补装 Wayland 剪贴板依赖 `wl-clipboard`，只在需要时下载安装或升级 Voxtype，不降级。
+- 从 Hugging Face 下载并校验 `ggml-large-v3-turbo.bin`（约 1.62 GB），存放在
+  `${XDG_DATA_HOME:-$HOME/.local/share}/voxtype/models/`，校验通过的已有模型直接复用。
+- 更新 `${XDG_CONFIG_HOME:-$HOME/.config}/voxtype/config.toml`，有变化时先在同目录备份原文件。
+  设置本地 Whisper、`runtime = "legacy"`、`large-v3-turbo`、`language = "zh"` 和剪贴板输出，
+  关闭翻译、流式输出、Flash Attention、按需加载、GPU 隔离及自动提交。初始提示词为“简体中文，English，Python，GitHub，GPU，API，Voxtype。”。
+- 保留已有的 `[hotkey]`。缺少该节时默认按住左 Alt + 左 Shift 说话，松开后将文字写入剪贴板。
+  内置热键需要输入设备读取权限，脚本不会自动加入 `input` 组。也可在桌面快捷键中绑定 `voxtype record toggle`。
+- 必要时通过 `sudo /usr/bin/voxtype setup gpu --enable` 切换系统级 Vulkan 后端（影响其他用户）。
+  启用并重启 `voxtype.service` 用户服务，验证实际 GPU 加速状态。不会重置 GPU 崩溃保护。
+  如验证失败，请查看 `voxtype info accel` 和 `journalctl --user -u voxtype`。
+
+安装包默认保存在系统下载目录（`xdg-user-dir DOWNLOAD`，不可用时使用 `~/Downloads`）。
 下载和续传时默认显示进度条。中断后保留 `.deb.part`，重新运行即可续传同一版本，也可以切换代理或直连。
 若服务器拒绝续传，脚本会从头下载。校验通过的 `.deb` 会保留，重试安装时自动复用。
 脚本会校验 GitHub 提供的 SHA-256、包名、版本及架构，再调用 sudo apt-get 安装。
 显式代理或直连选项同时应用于发布查询、包下载和本次 APT 的通用 HTTP/HTTPS 代理设置。
 代理 URL 支持 `http://`、`https://` 和 `socks5h://`，请勿包含凭据。
-脚本不下载语音模型。离线测试可运行 `bash tests/install_voxtype_test.sh`。
+模型下载同样支持代理、直连、进度显示和断点续传。离线测试可运行 `bash tests/install_voxtype_test.sh`。
 
 ## install_android_sdk.sh
 
