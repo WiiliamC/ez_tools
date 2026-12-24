@@ -2,6 +2,29 @@
 
 A collection of utility tools for Linux systems.
 
+## install_voxtype.sh
+
+在 Debian/Ubuntu 上安装或更新 [Voxtype](https://github.com/peteonrails/voxtype/releases/latest)。
+需要 Bash、curl、Python 3.8+ 和 APT，且官方最新稳定版须提供本机架构的 `.deb` 包。
+
+```bash
+./install_voxtype.sh                              # 沿用 curl 代理环境变量和 APT 自身设置
+./install_voxtype.sh --no-proxy                   # 直连
+./install_voxtype.sh --proxy http://127.0.0.1:7890
+./install_voxtype.sh check                        # 联网查版本，不下载安装包
+./install_voxtype.sh status                       # 只查本机 Debian 包
+```
+
+直接运行脚本会先检查并自动补装 Wayland 剪贴板依赖 `wl-clipboard`，再安装或更新 Voxtype。
+即使 Voxtype 已是相同或更高版本，也会检查依赖并跳过主程序下载。`check` 和 `status` 不安装软件。
+请用普通用户运行。安装包默认保存在系统下载目录（`xdg-user-dir DOWNLOAD`，不可用时使用 `~/Downloads`）。
+下载和续传时默认显示进度条。中断后保留 `.deb.part`，重新运行即可续传同一版本，也可以切换代理或直连。
+若服务器拒绝续传，脚本会从头下载。校验通过的 `.deb` 会保留，重试安装时自动复用。
+脚本会校验 GitHub 提供的 SHA-256、包名、版本及架构，再调用 sudo apt-get 安装。
+显式代理或直连选项同时应用于发布查询、包下载和本次 APT 的通用 HTTP/HTTPS 代理设置。
+代理 URL 支持 `http://`、`https://` 和 `socks5h://`，请勿包含凭据。
+脚本不下载语音模型。离线测试可运行 `bash tests/install_voxtype_test.sh`。
+
 ## install_android_sdk.sh
 
 为 **Ubuntu 24.04 x86_64** 准备 Android 命令行开发环境。
