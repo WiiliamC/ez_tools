@@ -2,6 +2,18 @@
 
 A collection of utility tools for Linux systems.
 
+## install_wechat.sh
+
+在 Ubuntu / Debian 上从[微信 Linux 官网](https://linux.weixin.qq.com/)安装或更新微信。需要 curl、dpkg 和 APT。支持 amd64、arm64 和 loong64。
+
+```bash
+./install_wechat.sh status  # 只查看本机版本
+./install_wechat.sh check   # 联网比较版本，不安装
+./install_wechat.sh         # 首次安装或更新，也可使用 update 命令
+```
+
+更新前请从托盘退出微信。脚本优先读取官方 deb 包头，若服务器忽略范围请求则下载完整包。本机版本相同或更高时跳过安装。安装前检查包名、架构、版本和归档可读性，仅在调用 APT 安装时使用 sudo。离线测试可运行 `bash tests/install_wechat_test.sh`。
+
 ## install_voxtype.sh
 
 在 Debian/Ubuntu 桌面上安装或更新 [Voxtype](https://github.com/peteonrails/voxtype/releases/latest)，并配置本地中文听写。
