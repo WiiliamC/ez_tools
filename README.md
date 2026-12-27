@@ -1177,6 +1177,29 @@ Installs GitHub CLI `gh` on Ubuntu/Debian APT systems from the official GitHub C
 
 Requires `sudo` when not run as root. The script installs `gh` only; run `gh auth login` separately if you want to authenticate.
 
+## install_lceda_for_codex.sh
+
+Installs [嘉立创 EDA Pro](https://prodocs.lceda.cn/cn/faq/client-version/) on Ubuntu amd64 and the official [easyeda-cli skill](https://github.com/easyeda/easyeda-cli-skill) in `~/.agents/skills/easyeda-cli` for the current user. Run as a regular user. The script uses sudo for APT and sets the client's debconf reboot answer to no.
+
+```bash
+./install_lceda_for_codex.sh
+./install_lceda_for_codex.sh --proxy
+./install_lceda_for_codex.sh --proxy http://proxy.example.org:8080 --update
+./install_lceda_for_codex.sh --check
+./install_lceda_for_codex.sh --update
+./install_lceda_for_codex.sh --version 4.1.128
+```
+
+Downloads via curl and Git default to direct connections. For APT, the script sets only the general HTTP and HTTPS proxy options to `DIRECT` by default or to the selected proxy. Existing host-specific proxy settings or automatic proxy detection may take precedence. `--proxy` loads `~/clashctl/scripts/cmd/clashctl.sh` when present and runs `clashon` before downloading. Clash may remain running afterwards. If clashctl is unavailable, the script selects one proxy from HTTPS_PROXY, HTTP_PROXY or ALL_PROXY (in that order, lowercase first). `--proxy URL` skips Clash startup and overrides the environment. Use HTTP, HTTPS or SOCKS5H URLs without credentials. These settings apply only to this run.
+
+The first run selects the highest amd64 DEB version listed by the vendor. Subsequent runs keep clients at 4.1.118 or later and reuse existing skills. Use `--update` to refresh both components (only clean official Git clones can be fast-forwarded), or `--version X.Y.Z` to select a specific client without downgrading. The installer checks package name, version and architecture before installation.
+
+Installation verifies the installed package version, CLI path and skill files without launching Electron. Restart Codex to load the skill.
+
+Run `--check` in the intended terminal to additionally test CLI startup and the official skill detector. A missing or outdated package, missing CLI command or invalid skill fails the check. Runtime probe failures print a warning and leave the installation check successful (exit 0). A successful exit alone does not confirm editor connectivity. If installation passes but Chromium reports a sandbox failure, reinstalling the skill will not fix it. Check the client permissions and [Ubuntu user namespace restrictions](https://documentation.ubuntu.com/release-notes/24.04/) before changing system settings. To verify a live editor connection, open the desktop client and run `lceda-pro doctor`. No MCP configuration or separate API skill is required.
+
+Offline tests: `bash tests/install_lceda_for_codex_test.sh`.
+
 ## install_atlassian_mcp_for_codex.sh
 
 Configures the official Atlassian Rovo MCP server in the current user's global Codex configuration, then starts the interactive OAuth login flow.
