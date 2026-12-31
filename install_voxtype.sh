@@ -4,7 +4,7 @@ set -euo pipefail
 usage() {
   cat <<'HELP'
 用法：./install_voxtype.sh [check|status] [--proxy URL | --no-proxy]
-直接运行会安装或升级 Voxtype，配置中文 Whisper、OpenCC 繁转简、Vulkan、剪贴板及用户服务。
+直接运行会安装或升级 Voxtype，配置 Qwen3-ASR 1.7B 中文听写、OpenCC 繁转简、Vulkan、剪贴板及用户服务。
 即使已是最新版也会应用配置。请以桌面用户运行。
   check             只查询本机和上游版本
   status            只查询本机 Debian 包版本
@@ -178,11 +178,12 @@ if $upgrade; then
   sudo apt-get "${apt_args[@]}" install -y "$deb"
 fi
 
-model=ggml-large-v3-turbo.bin
-model_sha=1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69
-model_size=1624555275
+model=Qwen3-ASR-1.7B-Q8_0.gguf
+model_sha=9a0d81792dfea2d5f278b8a63deb3ea6e02139ce42c2301f32ea19c4f77526b7
+model_size=2185030624
+model_revision=0e0a596e3959c3f3f2ab7d443a5b6f0f4a4bba6f
 download_verified "${XDG_DATA_HOME:-$HOME/.local/share}/voxtype/models/$model" \
-  "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$model" "$model_sha" "$model_size"
+  "https://huggingface.co/handy-computer/Qwen3-ASR-1.7B-gguf/resolve/$model_revision/$model" "$model_sha" "$model_size"
 
 # 与 Debian 用户服务的 ExecStart 保持一致，避免 PATH 中的其他版本干扰。
 voxtype_bin=/usr/bin/voxtype
@@ -191,7 +192,7 @@ if systemctl --user is-active --quiet voxtype.service; then
 fi
 
 config=${XDG_CONFIG_HOME:-$HOME/.config}/voxtype/config.toml
-python3 - "$config" "$opencc_bin" <<'PY'
+python3 - "$config" "$opencc_bin" "$model" <<'PY'
 import json, os, shlex, sys, tempfile, tomllib
 from pathlib import Path
 
@@ -206,12 +207,10 @@ try:
 except tomllib.TOMLDecodeError as error:
     sys.exit(f"原配置 TOML 无效，未覆盖：{error}")
 settings = {
-    "": {"engine": "whisper"},
-    "whisper": {
-        "runtime": "legacy", "mode": "local", "model": "large-v3-turbo",
-        "language": "zh", "translate": False, "streaming": False, "flash_attention": False,
-        "on_demand_loading": False, "gpu_isolation": False,
-        "initial_prompt": "简体中文，English，Python，GitHub，GPU，API，Voxtype。",
+    "": {"engine": "gguf"},
+    "gguf": {
+        "model": sys.argv[3], "architecture": "qwen3_asr", "language": "zh",
+        "gguf_backend": "vulkan", "streaming": False, "on_demand_loading": False,
     },
     "output": {"mode": "clipboard", "fallback_to_clipboard": True, "auto_submit": False},
     "output.post_process": {
@@ -221,7 +220,7 @@ settings = {
     "text": {"smart_auto_submit": False},
 }
 if "dictation" in expected:
-    settings["dictation"] = {"source": "local", "local_engine": "whisper"}
+    settings["dictation"] = {"source": "local", "local_engine": "gguf"}
 if "hotkey" not in expected:
     settings["hotkey"] = {"enabled": True, "mode": "push_to_talk",
                           "key": "LEFTSHIFT", "modifiers": ["LEFTALT"]}
@@ -282,7 +281,7 @@ if path.exists():
 with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
     out.write(updated)
 os.replace(out.name, path)
-print("已配置本地 Whisper 和剪贴板输出")
+print("已配置本地 Qwen3-ASR 1.7B 和剪贴板输出")
 PY
 
 # Debian 包通过系统级符号链接选择后端。不要反复清除 GPU 崩溃保护。

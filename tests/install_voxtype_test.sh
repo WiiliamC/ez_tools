@@ -122,6 +122,20 @@ chmod +x "$fixture/opencc"
 cp "$fixture/opencc" "$HOME/.local/bin/opencc"
 export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
 config="$XDG_CONFIG_HOME/voxtype/config.toml"
+model=Qwen3-ASR-1.7B-Q8_0.gguf
+assert_qwen() {
+  python3 - "$config" "$model" <<'CHECK'
+import sys, tomllib
+with open(sys.argv[1], "rb") as f:
+    d = tomllib.load(f)
+assert d["engine"] == "gguf"
+g = d["gguf"]
+assert g["model"] == sys.argv[2] and g["architecture"] == "qwen3_asr"
+assert g["language"] == "zh" and g["gguf_backend"] == "vulkan"
+assert g["streaming"] is False and g["on_demand_loading"] is False
+assert d["output"]["mode"] == "clipboard" and d["output"]["auto_submit"] is False
+CHECK
+}
 assert_post_process() {
   python3 - "$config" "$1" <<'CHECK'
 import shlex, sys, tomllib
@@ -150,6 +164,9 @@ version=1.9-1 "$script" --proxy "$HTTPS_PROXY"
 [[ $(cat "$fixture/resumed") == 100 && ! -e $deb.part ]]
 cmp "$fixture/test.deb" "$deb"
 grep -Fq -- "--proxy $HTTPS_PROXY" "$fixture/models"
+grep -Eq "https://huggingface[.]co/handy-computer/Qwen3-ASR-1[.]7B-gguf/resolve/[0-9a-f]{40}/$model$" "$fixture/models"
+cmp "$fixture/model" "$XDG_DATA_HOME/voxtype/models/$model"
+assert_qwen
 grep -Fq 'setup gpu --enable' "$fixture/gpu"
 grep -Fq 'enable voxtype.service' "$fixture/services"
 grep -Fq 'restart voxtype.service' "$fixture/services"
@@ -166,10 +183,22 @@ cmp "$fixture/defaults" "$config"
 [[ $(wc -l < "$fixture/models") == 1 ]]
 cat > "$config" <<'TOML'
 # keep me
-engine = "parakeet"
+engine = "whisper"
+[dictation]
+source = "cloud"
+local_engine = "whisper"
+cloud_engine = "deepgram"
+[gguf]
+model = "Qwen3-ASR-0.6B-Q8_0.gguf"
+language = "en"
+gguf_backend = "cpu"
+threads = 3
+streaming = true
+on_demand_loading = true
 [hotkey]
 key = "F9"
 [whisper]
+model = "large-v3-turbo"
 runtime = "native"
 language = "en"
 threads = 4
@@ -201,18 +230,18 @@ grep -Fq "Acquire::https::Proxy=$HTTPS_PROXY install -y opencc" "$fixture/instal
 cmp "$fixture/original" "$config".bak-*
 grep -q '^# keep me' "$config"
 assert_post_process "$fixture/bin/opencc"
-python3 - "$config" <<'CHECK'
+assert_qwen
+python3 - "$config" "$fixture/original" <<'CHECK'
 import tomllib, sys
-with open(sys.argv[1],"rb") as f:
-    d=tomllib.load(f)
-assert d["engine"] == "whisper" and d["hotkey"]["key"] == "F9"
-assert d["output"]["mode"] == "clipboard"
+with open(sys.argv[1], "rb") as f:
+    d = tomllib.load(f)
+with open(sys.argv[2], "rb") as f:
+    original = tomllib.load(f)
+assert d["hotkey"]["key"] == "F9"
+assert d["dictation"] == {"source": "local", "local_engine": "gguf", "cloud_engine": "deepgram"}
+assert d["gguf"]["threads"] == 3
+assert d["whisper"] == original["whisper"]
 assert d["text"]["smart_auto_submit"] is False and d["text"]["spoken_punctuation"] is True
-w=d["whisper"]
-assert w["runtime"] == "legacy" and w["language"] == "zh" and w["threads"] == 4
-assert w["model"] == "large-v3-turbo" and not w["translate"] and not w["flash_attention"]
-assert w["streaming"] is False
-assert w["initial_prompt"] == "简体中文，English，Python，GitHub，GPU，API，Voxtype。"
 CHECK
 version=2.1.0-1 "$script"
 cmp "$fixture/original" "$config".bak-*

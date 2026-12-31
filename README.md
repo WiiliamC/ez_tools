@@ -16,7 +16,7 @@ A collection of utility tools for Linux systems.
 
 ## install_voxtype.sh
 
-在 Debian/Ubuntu 桌面上安装或更新 [Voxtype](https://github.com/peteonrails/voxtype/releases/latest)，并配置本地中文听写。
+在 Debian/Ubuntu 桌面上安装或更新 [Voxtype](https://github.com/peteonrails/voxtype/releases/latest)，并配置 Qwen3-ASR 1.7B 本地中文听写。
 需要 Bash、curl、Python 3.11+、APT、systemd 用户会话及支持 Vulkan 的 GPU 和驱动。
 Voxtype 1.4.0 的 x86-64 Vulkan 后端还要求 CPU 支持 AVX2。
 官方最新稳定版须提供本机架构的 `.deb` 包。请以桌面用户运行，脚本在安装系统包和切换系统后端时调用 sudo。
@@ -35,11 +35,11 @@ Voxtype 1.4.0 的 x86-64 Vulkan 后端还要求 CPU 支持 AVX2。
 - 依次测试系统和 `~/.local/bin` 下的 OpenCC，均不可用时通过 APT 安装 `opencc`。
   将现有听写后处理命令替换为 OpenCC（`t2s.json`），写入剪贴板前将繁体转为简体。
   转换失败或超过 3 秒时，Voxtype 会输出原文。
-- 从 Hugging Face 下载并校验 `ggml-large-v3-turbo.bin`（约 1.62 GB），存放在
+- 从 Hugging Face 下载 `Qwen3-ASR-1.7B-Q8_0.gguf`（约 2.19 GB）并校验大小和 SHA-256，存放在
   `${XDG_DATA_HOME:-$HOME/.local/share}/voxtype/models/`，校验通过的已有模型直接复用。
 - 更新 `${XDG_CONFIG_HOME:-$HOME/.config}/voxtype/config.toml`，有变化时先在同目录备份原文件。
-  设置本地 Whisper、`runtime = "legacy"`、`large-v3-turbo`、`language = "zh"` 和剪贴板输出，
-  关闭翻译、流式输出、Flash Attention、按需加载、GPU 隔离及自动提交。初始提示词为“简体中文，English，Python，GitHub，GPU，API，Voxtype。”。
+  新装和升级均选择本地 GGUF 引擎（`architecture = "qwen3_asr"`、`language = "zh"`、`gguf_backend = "vulkan"`），
+  常驻加载模型，关闭流式识别，使用剪贴板输出并关闭自动提交。已有的 Whisper 模型和配置会保留。
 - 保留已有的 `[hotkey]`。缺少该节时默认按住左 Alt + 左 Shift 说话，松开后将文字写入剪贴板。
   内置热键需要输入设备读取权限，脚本不会自动加入 `input` 组。也可在桌面快捷键中绑定 `voxtype record toggle`。
 - 必要时通过 `sudo /usr/bin/voxtype setup gpu --enable` 切换系统级 Vulkan 后端（影响其他用户）。
